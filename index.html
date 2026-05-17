@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RPMD Workload Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --green-dark: #0d2b1a;
+  --green-main: #1a5c38;
+  --green-mid: #2d8f5a;
+  --green-light: #52c47a;
+  --green-pale: #e8f5ee;
+  --gold: #c9a84c;
+  --white: #ffffff;
+  --gray-50: #f7f9f8;
+  --gray-100: #eef2ef;
+  --gray-200: #d4ddd7;
+  --gray-400: #8fa898;
+  --gray-600: #4a6355;
+  --red: #c0392b;
+  --amber: #d97706;
+  --blue: #1d6fa4;
+  --font: 'Cairo', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+  --radius: 12px;
+  --shadow: 0 4px 24px rgba(13,43,26,.10);
+  --shadow-lg: 0 8px 40px rgba(13,43,26,.18);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--gray-50);color:var(--green-dark);min-height:100vh;display:flex}
+
+/* ─── Loading overlay ─── */
+#loading-overlay{position:fixed;inset:0;background:var(--green-dark);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;gap:16px;transition:opacity .4s}
+#loading-overlay.hidden{opacity:0;pointer-events:none}
+.loading-logo{font-size:3rem;animation:pulse 1.5s infinite}
+.loading-text{color:var(--green-light);font-size:1.1rem;font-weight:700}
+.loading-sub{color:var(--gray-400);font-size:.85rem}
+.spinner{width:40px;height:40px;border:3px solid rgba(82,196,122,.2);border-top-color:var(--green-light);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+
+/* ─── Sidebar ─── */
+.sidebar{width:265px;min-height:100vh;background:var(--green-dark);display:flex;flex-direction:column;position:fixed;right:0;top:0;bottom:0;z-index:100;box-shadow:-4px 0 30px rgba(0,0,0,.3)}
+.sidebar-logo{padding:28px 24px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+.sidebar-logo .logo-icon{font-size:2.2rem;margin-bottom:8px}
+.sidebar-logo h1{font-size:.95rem;font-weight:700;color:var(--green-light);line-height:1.3}
+.sidebar-logo span{font-size:.72rem;color:var(--gray-400);display:block;margin-top:2px}
+.fb-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;background:rgba(255,152,0,.15);border:1px solid rgba(255,152,0,.3);border-radius:999px;font-size:.68rem;font-weight:700;color:#ffb74d;margin-top:6px}
+.nav-section{padding:16px 12px;flex:1}
+.nav-label{font-size:.65rem;font-weight:700;letter-spacing:.12em;color:var(--gray-400);text-transform:uppercase;padding:0 12px;margin-bottom:8px}
+.nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:9px;cursor:pointer;color:var(--gray-200);font-size:.9rem;font-weight:600;transition:all .18s;margin-bottom:2px;border:none;background:none;width:100%;text-align:right}
+.nav-item:hover{background:rgba(255,255,255,.06);color:var(--white)}
+.nav-item.active{background:linear-gradient(135deg,var(--green-main),var(--green-mid));color:var(--white);box-shadow:0 4px 16px rgba(29,92,56,.4)}
+.nav-item .nav-icon{font-size:1.1rem;flex-shrink:0}
+.sidebar-footer{padding:16px 20px;border-top:1px solid rgba(255,255,255,.06);font-size:.72rem;color:var(--gray-400);text-align:center}
+
+/* ─── Main ─── */
+.main{margin-right:265px;flex:1;min-height:100vh;padding:32px 36px;max-width:calc(100vw - 265px)}
+.page-header{margin-bottom:28px}
+.page-header h2{font-size:1.7rem;font-weight:900;color:var(--green-dark)}
+.page-header p{color:var(--gray-600);font-size:.9rem;margin-top:4px}
+
+/* ─── Cards ─── */
+.card{background:var(--white);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px;margin-bottom:20px}
+.card-header{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:2px solid var(--green-pale);margin-bottom:18px}
+.card-header h3{font-size:1rem;font-weight:800;color:var(--green-main)}
+.card-icon{width:34px;height:34px;border-radius:8px;background:var(--green-pale);display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
+
+/* ─── Metrics ─── */
+.metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.metric-card{background:var(--white);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);border-top:4px solid var(--green-mid);transition:transform .18s}
+.metric-card:hover{transform:translateY(-2px)}
+.metric-card.gold{border-top-color:var(--gold)}
+.metric-card.red{border-top-color:var(--red)}
+.metric-card.blue{border-top-color:var(--blue)}
+.metric-num{font-size:2.4rem;font-weight:900;color:var(--green-main);line-height:1;font-family:var(--mono)}
+.metric-card.gold .metric-num{color:var(--gold)}
+.metric-card.red  .metric-num{color:var(--red)}
+.metric-card.blue .metric-num{color:var(--blue)}
+.metric-lbl{font-size:.78rem;color:var(--gray-600);margin-top:6px;font-weight:600}
+
+/* ─── Forms ─── */
+.form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.form-grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.form-grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.form-group{display:flex;flex-direction:column;gap:5px}
+.form-group label{font-size:.8rem;font-weight:700;color:var(--gray-600)}
+.form-group input,.form-group select,.form-group textarea{padding:10px 13px;border:1.5px solid var(--gray-200);border-radius:8px;font-family:var(--font);font-size:.88rem;color:var(--green-dark);background:var(--white);transition:border-color .15s,box-shadow .15s;outline:none}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--green-mid);box-shadow:0 0 0 3px rgba(45,143,90,.12)}
+.form-group textarea{resize:vertical;min-height:80px}
+.checkbox-group{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1.5px solid var(--gray-200);border-radius:8px;cursor:pointer;transition:all .15s;margin-bottom:10px}
+.checkbox-group:hover{border-color:var(--green-mid);background:var(--green-pale)}
+.checkbox-group input[type=checkbox]{accent-color:var(--green-mid);width:16px;height:16px;cursor:pointer;flex-shrink:0}
+.checkbox-group label{font-size:.88rem;font-weight:600;cursor:pointer;color:var(--green-dark)}
+.radio-group{display:flex;gap:10px;flex-wrap:wrap}
+.radio-option{flex:1;min-width:160px;display:flex;align-items:center;gap:9px;padding:11px 14px;border:2px solid var(--gray-200);border-radius:9px;cursor:pointer;transition:all .15s;font-size:.88rem;font-weight:600}
+.radio-option:has(input:checked){border-color:var(--green-mid);background:var(--green-pale);color:var(--green-main)}
+.radio-option input{accent-color:var(--green-mid);flex-shrink:0}
+
+/* ─── Progress ─── */
+.progress-bar-wrap{background:var(--gray-100);border-radius:999px;height:10px;overflow:hidden;margin:6px 0}
+.progress-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--green-mid),var(--green-light));transition:width .4s ease}
+.stages-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stage-chip{padding:5px 12px;border-radius:999px;font-size:.75rem;font-weight:700;border:1.5px solid var(--gray-200);color:var(--gray-400);display:flex;align-items:center;gap:5px}
+.stage-chip.done{background:var(--green-pale);border-color:var(--green-mid);color:var(--green-main)}
+.stage-chip.current{background:var(--green-main);border-color:var(--green-main);color:var(--white)}
+
+/* ─── Buttons ─── */
+.btn{padding:11px 22px;border-radius:9px;font-family:var(--font);font-size:.9rem;font-weight:700;cursor:pointer;border:none;transition:all .18s;display:inline-flex;align-items:center;gap:7px}
+.btn-primary{background:linear-gradient(135deg,var(--green-main),var(--green-mid));color:var(--white);box-shadow:0 4px 16px rgba(29,92,56,.25)}
+.btn-primary:hover{box-shadow:0 6px 24px rgba(29,92,56,.35);transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.btn-secondary{background:var(--gray-100);color:var(--gray-600);border:1.5px solid var(--gray-200)}
+.btn-secondary:hover{background:var(--gray-200)}
+.btn-danger{background:#fef2f2;color:var(--red);border:1.5px solid #fecaca}
+.btn-danger:hover{background:#fee2e2}
+.btn-sm{padding:7px 14px;font-size:.8rem}
+
+/* ─── Alerts ─── */
+.alert{padding:12px 16px;border-radius:9px;font-size:.85rem;font-weight:600;display:flex;align-items:flex-start;gap:10px;margin-bottom:14px}
+.alert-warn{background:#fffbeb;border:1.5px solid #fcd34d;color:var(--amber)}
+.alert-danger{background:#fef2f2;border:1.5px solid #fca5a5;color:var(--red)}
+.alert-success{background:var(--green-pale);border:1.5px solid var(--green-mid);color:var(--green-main)}
+.alert-info{background:#eff6ff;border:1.5px solid #93c5fd;color:var(--blue)}
+
+/* ─── Table ─── */
+.table-wrap{overflow-x:auto;border-radius:var(--radius)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+thead tr{background:var(--green-dark)}
+thead th{padding:12px 14px;color:var(--green-light);font-weight:700;font-size:.78rem;text-align:right;white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--gray-100);transition:background .12s}
+tbody tr:hover{background:var(--green-pale)}
+tbody td{padding:11px 14px;color:var(--green-dark);vertical-align:middle}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:700}
+.badge-green{background:#dcfce7;color:#15803d}
+.badge-blue{background:#dbeafe;color:#1d4ed8}
+.badge-amber{background:#fef3c7;color:#92400e}
+.badge-red{background:#fee2e2;color:#b91c1c}
+.badge-gray{background:var(--gray-100);color:var(--gray-600)}
+
+/* ─── Search ─── */
+.search-bar{display:flex;gap:10px;margin-bottom:16px;align-items:center;flex-wrap:wrap}
+.search-bar input,.search-bar select{padding:10px 14px;border:1.5px solid var(--gray-200);border-radius:9px;font-family:var(--font);font-size:.88rem;outline:none;transition:border-color .15s}
+.search-bar input{flex:1;min-width:200px}
+.search-bar input:focus,.search-bar select:focus{border-color:var(--green-mid)}
+
+/* ─── Toast ─── */
+.toast-wrap{position:fixed;bottom:28px;left:28px;z-index:9999;display:flex;flex-direction:column;gap:10px}
+.toast{padding:14px 20px;border-radius:10px;font-size:.88rem;font-weight:700;color:var(--white);box-shadow:var(--shadow-lg);animation:slideIn .25s ease}
+.toast.success{background:var(--green-main)}
+.toast.error{background:var(--red)}
+.toast.info{background:var(--blue)}
+@keyframes slideIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─── Drop zone ─── */
+.drop-zone{border:2.5px dashed var(--gray-200);border-radius:var(--radius);padding:48px;text-align:center;cursor:pointer;transition:all .2s;margin-bottom:20px}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--green-mid);background:var(--green-pale)}
+.drop-zone .drop-icon{font-size:3rem;margin-bottom:12px}
+
+/* ─── Page visibility ─── */
+.page{display:none}
+.page.active{display:block}
+
+/* ─── Auto type badge ─── */
+#auto-type-badge{padding:10px 14px;background:var(--green-pale);border-radius:8px;font-weight:700;color:var(--green-main);font-size:.9rem}
+
+/* ─── Firebase status dot ─── */
+.fb-dot{width:8px;height:8px;border-radius:50%;background:#aaa;display:inline-block;margin-left:4px}
+.fb-dot.connected{background:#4caf50;box-shadow:0 0 6px #4caf50}
+.fb-dot.error{background:var(--red)}
+
+@media(max-width:900px){
+  .sidebar{width:60px}
+  .sidebar-logo h1,.sidebar-logo span,.nav-item span,.nav-label,.fb-badge{display:none}
+  .main{margin-right:60px;padding:20px 16px;max-width:calc(100vw - 60px)}
+  .metrics-grid{grid-template-columns:repeat(2,1fr)}
+  .form-grid,.form-grid-4{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay">
+  <div class="loading-logo">🌿</div>
+  <div class="loading-text">RPMD Workload Tracker</div>
+  <div class="spinner"></div>
+  <div class="loading-sub">جاري الاتصال بـ Firebase...</div>
+</div>
+
+<!-- ══ SIDEBAR ══ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🌿</div>
+    <h1>RPMD Workload Tracker</h1>
+    <span>Department of Planning & Design</span>
+    <div class="fb-badge">🔥 Firebase <span class="fb-dot" id="fb-dot"></span></div>
+  </div>
+  <nav class="nav-section">
+    <div class="nav-label">الصفحات</div>
+    <button class="nav-item active" onclick="showPage('dashboard')"><span class="nav-icon">📊</span><span>لوحة التحكم</span></button>
+    <button class="nav-item" onclick="showPage('add')"><span class="nav-icon">➕</span><span>إضافة / تعديل مشروع</span></button>
+    <button class="nav-item" onclick="showPage('projects')"><span class="nav-icon">📋</span><span>جميع المشاريع</span></button>
+    <button class="nav-item" onclick="showPage('import')"><span class="nav-icon">📤</span><span>استيراد Excel</span></button>
+  </nav>
+  <div class="sidebar-footer">© 2025 RPMD — Bahrain</div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+<!-- ─── DASHBOARD ─── -->
+<div id="page-dashboard" class="page active">
+  <div class="page-header">
+    <h2>📊 لوحة التحكم</h2>
+    <p>ملخص شامل ومباشر لجميع مشاريع القسم — مزامنة لحظية مع Firebase</p>
+  </div>
+  <div class="metrics-grid" id="metrics-grid">
+    <div class="metric-card"><div class="metric-num">—</div><div class="metric-lbl">إجمالي المشاريع</div></div>
+    <div class="metric-card blue"><div class="metric-num">—</div><div class="metric-lbl">قيد التنفيذ</div></div>
+    <div class="metric-card gold"><div class="metric-num">—</div><div class="metric-lbl">مشاريع مكتملة</div></div>
+    <div class="metric-card red"><div class="metric-num">—</div><div class="metric-lbl">متأخرة عن الموعد</div></div>
+  </div>
+  <div id="wayleave-alerts"></div>
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📋</div><h3>ملخص المشاريع</h3></div>
+    <div class="search-bar">
+      <input type="text" id="dash-search" placeholder="🔍 بحث بالاسم أو المهندس أو المحافظة..." oninput="renderDashTable()">
+      <select id="dash-gov" onchange="renderDashTable()">
+        <option value="">كل المحافظات</option>
+        <option>Northern</option><option>Southern</option><option>Capital</option><option>Muharraq</option>
+      </select>
+      <select id="dash-status" onchange="renderDashTable()">
+        <option value="">كل الحالات</option><option>Active</option><option>Completed</option>
+      </select>
+    </div>
+    <div id="dash-table-wrap"><p style="color:var(--gray-400);padding:20px;text-align:center">جاري التحميل...</p></div>
+  </div>
+</div>
+
+<!-- ─── ADD PROJECT ─── -->
+<div id="page-add" class="page">
+  <div class="page-header">
+    <h2>➕ إضافة / تعديل مشروع</h2>
+    <p>أدخل بيانات المشروع — تُحفظ فوراً في Firebase وتظهر للفريق كله</p>
+  </div>
+
+  <div class="card" style="padding:16px 24px;">
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label>تعديل مشروع موجود (اختياري)</label>
+        <select id="edit-select" onchange="loadEditProject()"><option value="">— مشروع جديد —</option></select>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="clearForm()">🗑️ مسح النموذج</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">🪪</div><h3>١ — المعلومات الأساسية</h3></div>
+    <div class="form-grid">
+      <div class="form-group"><label>اسم المشروع *</label><input id="f-name" type="text" placeholder="مثال: حديقة المدينة الشمالية"></div>
+      <div class="form-group"><label>كود المشروع (Project ID) *</label><input id="f-pid" type="text" placeholder="مثال: APPF-01-25"></div>
+      <div class="form-group"><label>المهندس المشرف</label>
+        <select id="f-eng"><option>Team members</option><option>Shatha</option><option>Zainab M</option><option>Zainab S.A</option><option>Wasan</option><option>Mariam</option><option>Other</option></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📍</div><h3>٢ — معلومات الموقع الجغرافي</h3></div>
+    <div class="form-grid">
+      <div class="form-group"><label>المحافظة</label>
+        <select id="f-gov" onchange="updateAreas()"><option>Northern</option><option>Southern</option><option>Capital</option><option>Muharraq</option></select>
+      </div>
+      <div class="form-group"><label>المنطقة</label><select id="f-area"></select></div>
+      <div class="form-group"><label>الطريق (Road)</label><input id="f-road" type="text" placeholder="مثال: Road 28"></div>
+    </div>
+    <div class="form-grid-2" style="margin-top:12px;">
+      <div class="form-group"><label>المجمع (Block)</label><input id="f-block" type="text" placeholder="مثال: Block 583"></div>
+      <div class="form-group"><label>رابط موقع جوجل</label><input id="f-glink" type="url" placeholder="https://maps.app.goo.gl/..."></div>
+    </div>
+  </div>
+
+  <!-- 3 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">🏗️</div><h3>٣ — تصنيف نوع المشروع</h3></div>
+    <div class="radio-group" style="margin-bottom:14px;">
+      <label class="radio-option"><input type="radio" name="proj-cat" value="park" checked onchange="toggleProjCat()"> 🌳 عقار / حديقة</label>
+      <label class="radio-option"><input type="radio" name="proj-cat" value="road" onchange="toggleProjCat()"> 🛣️ شارع / طريق</label>
+    </div>
+    <div id="cat-park">
+      <div class="form-grid-2">
+        <div class="form-group"><label>المساحة (م²)</label><input id="f-area-sqm" type="number" min="0" step="100" placeholder="0" oninput="autoClassify()"></div>
+        <div class="form-group"><label>التصنيف التلقائي</label><div id="auto-type-badge">— أدخل المساحة —</div></div>
+      </div>
+    </div>
+    <div id="cat-road" style="display:none;">
+      <div class="form-group" style="max-width:300px;"><label>نوع الطريق</label>
+        <select id="f-road-type"><option>Highway</option><option>Avenue</option><option>Interchange</option><option>Roundabout</option></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📅</div><h3>٤ — معلومات وبيانات الطلب</h3></div>
+    <div class="form-grid">
+      <div class="form-group"><label>تاريخ استلام الطلب</label><input id="f-received" type="date"></div>
+      <div class="form-group"><label>الموعد النهائي للتسليم</label><input id="f-deadline" type="date"></div>
+      <div class="form-group"><label>تاريخ التسليم الفعلي</label><input id="f-delivered" type="date"></div>
+    </div>
+    <div class="form-grid-2" style="margin-top:12px;">
+      <div class="form-group"><label>الجهة المحوّلة (Given By)</label>
+        <select id="f-givenby"><option>PMO</option><option>Greening Committee</option><option>HH</option><option>Ministry</option><option>Other</option></select>
+      </div>
+      <div class="form-group"><label>الأولوية</label>
+        <select id="f-priority"><option>High</option><option>Medium</option><option>Low</option></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📜</div><h3>٥ — التراخيص والرسائل الملحقة</h3></div>
+    <label class="checkbox-group"><input type="checkbox" id="f-exc-req" onchange="toggleExc()"><label for="f-exc-req">🔩 هل يتطلب رخصة حفريات؟</label></label>
+    <div id="exc-fields" style="display:none;margin-bottom:16px;">
+      <div class="form-grid-2">
+        <div class="form-group"><label>حالة رخصة الحفريات</label>
+          <select id="f-exc-status"><option>Pending</option><option>Approved</option><option>Rejected</option><option>Not Required</option></select>
+        </div>
+        <div class="form-group"><label>رقم الرخصة</label><input id="f-exc-num" type="text" placeholder="EX-2025-001"></div>
+      </div>
+    </div>
+    <label class="checkbox-group"><input type="checkbox" id="f-way-req" onchange="toggleWay()"><label for="f-way-req">🛤️ هل يحتاج Wayleave (حق المرور)؟</label></label>
+    <div id="way-fields" style="display:none;margin-bottom:16px;">
+      <div class="form-grid" style="margin-bottom:8px;">
+        <div class="form-group"><label>رقم الـ Wayleave</label><input id="f-way-num" type="text" placeholder="MUN/17/2025"></div>
+        <div class="form-group"><label>حالة الـ Wayleave</label>
+          <select id="f-way-status"><option>Pending</option><option>Active</option><option>Expired</option><option>Not Required</option></select>
+        </div>
+        <div class="form-group"><label>تاريخ انتهاء الـ Wayleave</label><input id="f-way-exp" type="date" onchange="checkWayleaveAlert()"></div>
+      </div>
+      <div id="way-alert"></div>
+    </div>
+    <div class="form-grid-2" style="margin-top:8px;">
+      <label class="checkbox-group"><input type="checkbox" id="f-min"><label for="f-min">🏛️ تم العرض على الوزير (Approved by Minister)</label></label>
+      <label class="checkbox-group"><input type="checkbox" id="f-gc"><label for="f-gc">🌿 تم العرض على اللجنة الخضراء (Green Committee)</label></label>
+    </div>
+  </div>
+
+  <!-- 6 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📁</div><h3>٦ — تنظيم الملفات والتصاميم</h3></div>
+    <div class="form-group" style="margin-bottom:12px;">
+      <label>رابط الـ Presentation / التصميم الرئيسي</label>
+      <input id="f-pres" type="url" placeholder="https://sharepoint.com/...">
+    </div>
+    <div class="form-group">
+      <label>روابط ملفات إضافية (كل رابط في سطر)</label>
+      <textarea id="f-files" placeholder="https://sharepoint.com/...&#10;https://drive.google.com/..."></textarea>
+    </div>
+  </div>
+
+  <!-- 7 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">💰</div><h3>٧ — تصنيف ميزانية المشروع والتمويل</h3></div>
+    <div class="radio-group" style="margin-bottom:16px;">
+      <label class="radio-option"><input type="radio" name="funding" value="plantation" checked onchange="toggleFunding()"> 🌱 عقود التشجير (Plantation Contract)</label>
+      <label class="radio-option"><input type="radio" name="funding" value="budget" onchange="toggleFunding()"> 📑 ميزانية مستقلة (Independent Budget)</label>
+    </div>
+    <div id="funding-plantation">
+      <div class="alert alert-info">💡 هذا المشروع يتبع مسار عقود التشجير — سيتم تخطي مراحل المناقصة.</div>
+      <div class="form-grid-2">
+        <div class="form-group"><label>رقم الفاتورة</label><input id="f-invoice" type="text" placeholder="INV-2025-045"></div>
+        <div class="form-group"><label>رقم الـ TCO</label><input id="f-tco" type="text" placeholder="TCO-2025-012"></div>
+      </div>
+    </div>
+    <div id="funding-budget" style="display:none;">
+      <div class="alert alert-info">💡 هذا المشروع يتبع مسار ميزانية مستقلة — سيمر بمراحل الدراسة والتصميم والمناقصة.</div>
+    </div>
+  </div>
+
+  <!-- 8 -->
+  <div class="card">
+    <div class="card-header"><div class="card-icon">📈</div><h3>٨ — مرحلة الإنجاز والخط الزمني</h3></div>
+    <div class="form-group" style="max-width:360px;margin-bottom:16px;">
+      <label>المرحلة الحالية</label>
+      <select id="f-stage" onchange="updateProgress()"></select>
+    </div>
+    <div style="margin-bottom:6px;font-weight:700;color:var(--green-main);">نسبة الإنجاز: <span id="pct-label">0%</span></div>
+    <div class="progress-bar-wrap"><div class="progress-bar-fill" id="pct-bar" style="width:0%"></div></div>
+    <div class="stages-list" id="stages-chips"></div>
+    <div class="form-group" style="margin-top:16px;">
+      <label>ملاحظات</label>
+      <textarea id="f-notes" placeholder="أي ملاحظات إضافية..."></textarea>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:12px;margin-top:4px;">
+    <button class="btn btn-primary" style="flex:1;" id="save-btn" onclick="saveProject()">💾 حفظ المشروع في Firebase</button>
+    <button class="btn btn-secondary" onclick="clearForm()">🗑️ مسح</button>
+  </div>
+</div>
+
+<!-- ─── ALL PROJECTS ─── -->
+<div id="page-projects" class="page">
+  <div class="page-header">
+    <h2>📋 جميع المشاريع</h2>
+    <p>البيانات محدّثة مباشرة من Firebase</p>
+  </div>
+  <div class="card">
+    <div class="search-bar">
+      <input type="text" id="proj-search" placeholder="🔍 بحث..." oninput="renderProjectsTable()">
+      <select id="proj-gov" onchange="renderProjectsTable()">
+        <option value="">كل المحافظات</option>
+        <option>Northern</option><option>Southern</option><option>Capital</option><option>Muharraq</option>
+      </select>
+      <select id="proj-eng" onchange="renderProjectsTable()">
+        <option value="">كل المهندسين</option>
+        <option>Team members</option><option>Shatha</option><option>Zainab M</option><option>Zainab S.A</option><option>Wasan</option><option>Mariam</option>
+      </select>
+    </div>
+    <div id="projects-table-wrap"><p style="color:var(--gray-400);padding:20px;text-align:center">جاري التحميل...</p></div>
+  </div>
+</div>
+
+<!-- ─── IMPORT ─── -->
+<div id="page-import" class="page">
+  <div class="page-header">
+    <h2>📤 استيراد بيانات من Excel</h2>
+    <p>ارفع ملف Workload-v4.xlsx — يُرحَّل مباشرة إلى Firebase</p>
+  </div>
+  <div class="card">
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()"
+         ondragover="event.preventDefault();this.classList.add('drag-over')"
+         ondragleave="this.classList.remove('drag-over')"
+         ondrop="handleDrop(event)">
+      <div class="drop-icon">📂</div>
+      <p><strong>اضغط للاختيار</strong> أو اسحب الملف هنا</p>
+      <p style="margin-top:6px;font-size:.8rem;color:var(--gray-400);">يدعم: .xlsx</p>
+    </div>
+    <input type="file" id="file-input" accept=".xlsx" style="display:none" onchange="handleFileSelect(event)">
+    <div id="import-status"></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-icon">ℹ️</div><h3>ملاحظات الاستيراد</h3></div>
+    <ul style="padding-right:20px;color:var(--gray-600);font-size:.88rem;line-height:2.2;">
+      <li>يتم استيراد المشاريع الجديدة فقط — المشاريع الموجودة <strong>لا تُكرَّر</strong></li>
+      <li>المشاريع المعلّمة بـ <strong>Completed</strong> تُحدَّد نسبتها بـ 100%</li>
+      <li>البيانات تُرفع مباشرة إلى <strong>Firebase Firestore</strong></li>
+      <li>يمكن تعديل أي مشروع بعد الاستيراد من صفحة "إضافة / تعديل"</li>
+    </ul>
+  </div>
+</div>
+
+</main>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// SheetJS
+const sheetScript = document.createElement('script');
+sheetScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+document.head.appendChild(sheetScript);
+
+// ── Firebase init ──
+const firebaseConfig = {
+  apiKey: "AIzaSyARqRmr77LE5w-nPd7FJQbPeEMHrqBef1o",
+  authDomain: "workload-c5d08.firebaseapp.com",
+  projectId: "workload-c5d08",
+  storageBucket: "workload-c5d08.firebasestorage.app",
+  messagingSenderId: "379151263340",
+  appId: "1:379151263340:web:4e709bde9bd0755f46da49",
+  measurementId: "G-7EXG7Y615C"
+};
+
+const app = initializeApp(firebaseConfig);
+const db  = getFirestore(app);
+const COLL = 'projects';
+
+// ── In-memory cache (updated by realtime listener) ──
+let projectsCache = [];
+
+// ── Realtime listener ──
+function startRealtimeListener() {
+  const q = query(collection(db, COLL), orderBy('created_at', 'asc'));
+  onSnapshot(q, snapshot => {
+    projectsCache = snapshot.docs.map(d => ({ _id: d.id, ...d.data() }));
+    // Refresh current visible page
+    const activePage = document.querySelector('.page.active')?.id;
+    if (activePage === 'page-dashboard') renderDashboard();
+    if (activePage === 'page-projects')  renderProjectsTable();
+    refreshEditSelect();
+  }, err => {
+    console.error('Firestore error:', err);
+    document.getElementById('fb-dot').className = 'fb-dot error';
+    toast('خطأ في الاتصال بـ Firebase: ' + err.message, 'error');
+  });
+}
+
+// ── CRUD ──
+async function saveProjectFS(data) {
+  data.updated_at = serverTimestamp();
+  if (data._id) {
+    const id = data._id;
+    delete data._id;
+    await setDoc(doc(db, COLL, id), data, { merge: true });
+    return id;
+  } else {
+    data.created_at = serverTimestamp();
+    const ref = await addDoc(collection(db, COLL), data);
+    return ref.id;
+  }
+}
+
+async function deleteProjectFS(id) {
+  await deleteDoc(doc(db, COLL, id));
+}
+
+async function getProjectByPID(pid) {
+  return projectsCache.find(p => p.project_id === pid);
+}
+
+// ── Expose to global scope ──
+window._saveProjectFS   = saveProjectFS;
+window._deleteProjectFS = deleteProjectFS;
+window._getProjectByPID = getProjectByPID;
+window._getCache        = () => projectsCache;
+
+// ── Boot ──
+document.getElementById('fb-dot').className = 'fb-dot connected';
+startRealtimeListener();
+
+// Hide loading after brief delay
+setTimeout(() => {
+  document.getElementById('loading-overlay').classList.add('hidden');
+  setTimeout(() => document.getElementById('loading-overlay').remove(), 500);
+}, 1200);
+</script>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ══════════════════════════════════════════════════════════════════════════════
+const AREAS = {
+  Northern: ['Manama','Sanabis','Salman City','Diraz','Saar','Hamad Town','Budaiya','Barbar','Malkiya','Karbabad'],
+  Southern: ['Riffa','Zallaq','Askar','Jaw','Sitra','Isa Town','Awali','Saraya'],
+  Capital:  ['Manama','Gudaibiya','Hoora','Adliya','Juffair','Seef','Zinj','Tubli','Hidd'],
+  Muharraq: ['Muharraq','Arad','Galali','Dair','Amwaj','Hidd','Bu Maher'],
+};
+
+const STAGES_BUDGET = [
+  {name:'Study',pct:5},
+  {name:'Concept Design',pct:10},
+  {name:'Detail Plan',pct:20},
+  {name:'Tender Document + BOQ',pct:10},
+  {name:'Financial Approvals',pct:5},
+  {name:'Tender & Award',pct:10},
+  {name:'Execution',pct:40},
+];
+const STAGES_PLANTATION = [
+  {name:'Invoice / TCO Preparation',pct:20},
+  {name:'Internal Approval',pct:20},
+  {name:'Contract Issuance',pct:20},
+  {name:'Implementation',pct:30},
+  {name:'Final Handover',pct:10},
+];
+
+function getStages() {
+  const v = document.querySelector('input[name="funding"]:checked')?.value;
+  return v === 'budget' ? STAGES_BUDGET : STAGES_PLANTATION;
+}
+function calcPct(funding, stageName) {
+  const stages = funding === 'budget' ? STAGES_BUDGET : STAGES_PLANTATION;
+  let total = 0;
+  for (const s of stages) { total += s.pct; if (s.name === stageName) break; }
+  return Math.min(total, 100);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// UI HELPERS
+// ══════════════════════════════════════════════════════════════════════════════
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const idx = ['dashboard','add','projects','import'].indexOf(name);
+  document.querySelectorAll('.nav-item')[idx]?.classList.add('active');
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'projects')  renderProjectsTable();
+  if (name === 'add')       refreshEditSelect();
+}
+
+function toast(msg, type = 'success') {
+  const w = document.getElementById('toast-wrap');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  w.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+function badge(text, type = 'gray') { return `<span class="badge badge-${type}">${text}</span>`; }
+function statusBadge(s) {
+  if (s === 'Completed') return badge('✅ مكتمل','green');
+  if (s === 'Active')    return badge('🔄 جاري','blue');
+  return badge(s,'gray');
+}
+function priorityBadge(p) {
+  if (p === 'High')   return badge('🔴 عالية','red');
+  if (p === 'Medium') return badge('🟡 متوسطة','amber');
+  return badge('🟢 منخفضة','green');
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// FORM LOGIC
+// ══════════════════════════════════════════════════════════════════════════════
+function updateAreas() {
+  const gov = document.getElementById('f-gov').value;
+  const sel = document.getElementById('f-area');
+  sel.innerHTML = (AREAS[gov]||[]).map(a=>`<option>${a}</option>`).join('');
+}
+function toggleProjCat() {
+  const isPark = document.querySelector('input[name="proj-cat"]:checked')?.value === 'park';
+  document.getElementById('cat-park').style.display = isPark ? '' : 'none';
+  document.getElementById('cat-road').style.display = isPark ? 'none' : '';
+  updateStages();
+}
+function autoClassify() {
+  const sqm = parseFloat(document.getElementById('f-area-sqm').value) || 0;
+  let t = '— أدخل المساحة —';
+  if (sqm > 20000) t = '🏙️ District';
+  else if (sqm >= 5000) t = '🌳 Neighborhood';
+  else if (sqm > 0) t = '🌿 Plaza';
+  document.getElementById('auto-type-badge').textContent = t;
+}
+function getAutoType() {
+  const isPark = document.querySelector('input[name="proj-cat"]:checked')?.value === 'park';
+  if (!isPark) return document.getElementById('f-road-type').value;
+  const sqm = parseFloat(document.getElementById('f-area-sqm').value)||0;
+  if (sqm > 20000) return 'District';
+  if (sqm >= 5000) return 'Neighborhood';
+  return 'Plaza';
+}
+function toggleExc() { document.getElementById('exc-fields').style.display = document.getElementById('f-exc-req').checked ? '' : 'none'; }
+function toggleWay() { document.getElementById('way-fields').style.display = document.getElementById('f-way-req').checked ? '' : 'none'; }
+function checkWayleaveAlert() {
+  const expVal = document.getElementById('f-way-exp').value;
+  if (!expVal) return;
+  const days = Math.floor((new Date(expVal) - new Date()) / 86400000);
+  const el = document.getElementById('way-alert');
+  if (days < 0) el.innerHTML = `<div class="alert alert-danger">⚠️ انتهت صلاحية الـ Wayleave منذ ${Math.abs(days)} يوم!</div>`;
+  else if (days <= 30) el.innerHTML = `<div class="alert alert-warn">⚠️ تنبيه: الـ Wayleave ينتهي خلال ${days} يوم</div>`;
+  else el.innerHTML = '';
+}
+function toggleFunding() {
+  const f = document.querySelector('input[name="funding"]:checked')?.value;
+  document.getElementById('funding-plantation').style.display = f === 'plantation' ? '' : 'none';
+  document.getElementById('funding-budget').style.display     = f === 'budget' ? '' : 'none';
+  updateStages();
+}
+function updateStages() {
+  const stages = getStages();
+  const sel = document.getElementById('f-stage');
+  const cur = sel.value;
+  sel.innerHTML = stages.map(s=>`<option>${s.name}</option>`).join('');
+  if (cur && stages.find(s=>s.name===cur)) sel.value = cur;
+  updateProgress();
+}
+function updateProgress() {
+  const stages = getStages();
+  const cur    = document.getElementById('f-stage').value;
+  const funding = document.querySelector('input[name="funding"]:checked')?.value || 'plantation';
+  const pct = calcPct(funding, cur);
+  document.getElementById('pct-label').textContent = pct + '%';
+  document.getElementById('pct-bar').style.width   = pct + '%';
+  let cumPct = 0;
+  document.getElementById('stages-chips').innerHTML = stages.map(s => {
+    cumPct += s.pct;
+    const isCur  = s.name === cur;
+    const isDone = calcPct(funding, cur) >= cumPct;
+    return `<div class="stage-chip ${isCur?'current':isDone?'done':''}">${isCur?'▶':isDone?'✓':'○'} ${s.name} (${s.pct}%)</div>`;
+  }).join('');
+}
+
+function clearForm() {
+  document.getElementById('edit-select').value = '';
+  ['f-name','f-pid','f-road','f-block','f-glink','f-area-sqm','f-pres','f-files','f-notes','f-invoice','f-tco','f-exc-num','f-way-num'].forEach(id=>{
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  ['f-exc-req','f-way-req','f-min','f-gc'].forEach(id=>{ document.getElementById(id).checked = false; });
+  document.getElementById('exc-fields').style.display = 'none';
+  document.getElementById('way-fields').style.display = 'none';
+  document.getElementById('way-alert').innerHTML = '';
+  document.getElementById('auto-type-badge').textContent = '— أدخل المساحة —';
+  document.querySelector('input[name="proj-cat"][value="park"]').checked = true;
+  document.querySelector('input[name="funding"][value="plantation"]').checked = true;
+  delete document.getElementById('edit-select')._editDoc;
+  toggleProjCat(); toggleFunding(); updateAreas();
+}
+
+function refreshEditSelect() {
+  const sel = document.getElementById('edit-select');
+  const all = (window._getCache ? window._getCache() : []);
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— مشروع جديد —</option>' +
+    all.map(p=>`<option value="${p.project_id}">${p.project_id} — ${p.project_name||''}</option>`).join('');
+  if (cur) sel.value = cur;
+}
+
+async function loadEditProject() {
+  const pid = document.getElementById('edit-select').value;
+  if (!pid) { clearForm(); return; }
+  const p = await (window._getProjectByPID ? window._getProjectByPID(pid) : null);
+  if (!p) return;
+  document.getElementById('edit-select')._editDoc = p;
+
+  const s = id => document.getElementById(id);
+  s('f-name').value  = p.project_name  || '';
+  s('f-pid').value   = p.project_id    || '';
+  s('f-eng').value   = p.engineer      || 'Team members';
+  s('f-gov').value   = p.governorate   || 'Northern';
+  updateAreas();
+  s('f-area').value  = p.area          || '';
+  s('f-road').value  = p.road          || '';
+  s('f-block').value = p.block         || '';
+  s('f-glink').value = p.google_link   || '';
+
+  const isPark = p.project_category !== 'road';
+  document.querySelector(`input[name="proj-cat"][value="${isPark?'park':'road'}"]`).checked = true;
+  toggleProjCat();
+  if (isPark) { s('f-area-sqm').value = p.area_sqm || 0; autoClassify(); }
+  else s('f-road-type').value = p.project_type || 'Highway';
+
+  s('f-received').value  = (p.received_on||'').slice(0,10);
+  s('f-deadline').value  = (p.deadline||'').slice(0,10);
+  s('f-delivered').value = (p.actual_delivery||'').slice(0,10);
+  s('f-givenby').value   = p.given_by  || 'PMO';
+  s('f-priority').value  = p.priority  || 'High';
+
+  s('f-exc-req').checked = !!p.excavation_required; toggleExc();
+  if (p.excavation_required) { s('f-exc-status').value = p.excavation_status||'Pending'; s('f-exc-num').value = p.excavation_number||''; }
+  s('f-way-req').checked = !!p.wayleave_required; toggleWay();
+  if (p.wayleave_required) { s('f-way-num').value = p.wayleave_number||''; s('f-way-status').value = p.wayleave_status||'Pending'; s('f-way-exp').value = (p.wayleave_expiry||'').slice(0,10); checkWayleaveAlert(); }
+  s('f-min').checked = !!p.approved_by_minister;
+  s('f-gc').checked  = !!p.approved_green_committee;
+  s('f-pres').value  = p.presentation_link || '';
+  s('f-files').value = p.file_links        || '';
+
+  const isPlant = !(p.funding_type||'').includes('Independent');
+  document.querySelector(`input[name="funding"][value="${isPlant?'plantation':'budget'}"]`).checked = true;
+  toggleFunding();
+  if (isPlant) { s('f-invoice').value = p.invoice_number||''; s('f-tco').value = p.tco_number||''; }
+  document.getElementById('f-stage').value = p.current_stage || getStages()[0].name;
+  updateProgress();
+  s('f-notes').value = p.notes || '';
+}
+
+async function saveProject() {
+  const name = document.getElementById('f-name').value.trim();
+  const pid  = document.getElementById('f-pid').value.trim();
+  if (!name || !pid) { toast('الرجاء إدخال اسم المشروع وكوده', 'error'); return; }
+
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; btn.textContent = '⏳ جاري الحفظ...';
+
+  try {
+    const funding_val   = document.querySelector('input[name="funding"]:checked')?.value;
+    const funding_label = funding_val === 'budget' ? 'Independent Budget (ميزانية مستقلة)' : 'Plantation Contract (عقود التشجير)';
+    const stage = document.getElementById('f-stage').value;
+    const pct   = calcPct(funding_val, stage);
+    const editDoc = document.getElementById('edit-select')._editDoc;
+
+    const proj = {
+      project_id: pid,
+      project_name: name,
+      engineer: document.getElementById('f-eng').value,
+      governorate: document.getElementById('f-gov').value,
+      area: document.getElementById('f-area').value,
+      road: document.getElementById('f-road').value,
+      block: document.getElementById('f-block').value,
+      google_link: document.getElementById('f-glink').value,
+      project_category: document.querySelector('input[name="proj-cat"]:checked')?.value,
+      area_sqm: parseFloat(document.getElementById('f-area-sqm').value)||0,
+      project_type: getAutoType(),
+      received_on: document.getElementById('f-received').value,
+      deadline: document.getElementById('f-deadline').value,
+      actual_delivery: document.getElementById('f-delivered').value,
+      given_by: document.getElementById('f-givenby').value,
+      priority: document.getElementById('f-priority').value,
+      excavation_required: document.getElementById('f-exc-req').checked,
+      excavation_status: document.getElementById('f-exc-status').value,
+      excavation_number: document.getElementById('f-exc-num').value,
+      wayleave_required: document.getElementById('f-way-req').checked,
+      wayleave_number: document.getElementById('f-way-num').value,
+      wayleave_status: document.getElementById('f-way-status').value,
+      wayleave_expiry: document.getElementById('f-way-exp').value,
+      approved_by_minister: document.getElementById('f-min').checked,
+      approved_green_committee: document.getElementById('f-gc').checked,
+      presentation_link: document.getElementById('f-pres').value,
+      file_links: document.getElementById('f-files').value,
+      funding_type: funding_label,
+      invoice_number: document.getElementById('f-invoice').value,
+      tco_number: document.getElementById('f-tco').value,
+      current_stage: stage,
+      percentage: pct,
+      status: pct >= 100 ? 'Completed' : 'Active',
+      notes: document.getElementById('f-notes').value,
+    };
+    if (editDoc) proj._id = editDoc._id;
+
+    await window._saveProjectFS(proj);
+    toast(`✅ تم حفظ "${name}" في Firebase بنجاح!`);
+    clearForm();
+  } catch(e) {
+    toast('خطأ في Firebase: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 حفظ المشروع في Firebase';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// DASHBOARD
+// ══════════════════════════════════════════════════════════════════════════════
+function renderDashboard() {
+  const all   = window._getCache ? window._getCache() : [];
+  const today = new Date();
+  const active    = all.filter(p => p.status !== 'Completed').length;
+  const completed = all.filter(p => p.status === 'Completed').length;
+  let overdue = 0;
+  for (const p of all) {
+    if (p.deadline && p.status !== 'Completed' && new Date(p.deadline) < today) overdue++;
+  }
+  document.getElementById('metrics-grid').innerHTML = `
+    <div class="metric-card"><div class="metric-num">${all.length}</div><div class="metric-lbl">إجمالي المشاريع</div></div>
+    <div class="metric-card blue"><div class="metric-num">${active}</div><div class="metric-lbl">قيد التنفيذ</div></div>
+    <div class="metric-card gold"><div class="metric-num">${completed}</div><div class="metric-lbl">مشاريع مكتملة</div></div>
+    <div class="metric-card red"><div class="metric-num">${overdue}</div><div class="metric-lbl">متأخرة عن الموعد</div></div>
+  `;
+
+  let alertsHtml = '';
+  for (const p of all) {
+    if (p.wayleave_required && p.wayleave_expiry) {
+      const days = Math.floor((new Date(p.wayleave_expiry) - today) / 86400000);
+      if (days <= 30) {
+        const msg = days < 0 ? `منتهي منذ ${Math.abs(days)} يوم` : `ينتهي خلال ${days} يوم`;
+        alertsHtml += `<div class="alert alert-${days<0?'danger':'warn'}" style="margin-bottom:8px;">⚠️ <strong>${p.project_id}</strong> — ${p.project_name} | Wayleave ${msg}</div>`;
+      }
+    }
+  }
+  document.getElementById('wayleave-alerts').innerHTML = alertsHtml;
+  renderDashTable();
+}
+
+function renderDashTable() {
+  const all    = window._getCache ? window._getCache() : [];
+  const search = (document.getElementById('dash-search')?.value||'').toLowerCase();
+  const gov    = document.getElementById('dash-gov')?.value||'';
+  const status = document.getElementById('dash-status')?.value||'';
+
+  const filtered = all.filter(p => {
+    const txt = `${p.project_name} ${p.engineer} ${p.governorate} ${p.project_id}`.toLowerCase();
+    return (!search||txt.includes(search)) && (!gov||p.governorate===gov) && (!status||p.status===status);
+  });
+
+  if (!filtered.length) {
+    document.getElementById('dash-table-wrap').innerHTML = '<p style="color:var(--gray-400);padding:20px;text-align:center;">لا توجد مشاريع مطابقة</p>';
+    return;
+  }
+
+  const rows = filtered.map(p => {
+    const pct = p.percentage || 0;
+    const bar = `<div style="display:flex;align-items:center;gap:8px;"><div class="progress-bar-wrap" style="width:90px;flex-shrink:0"><div class="progress-bar-fill" style="width:${pct}%"></div></div><small style="font-weight:700;font-family:var(--mono)">${pct.toFixed(0)}%</small></div>`;
+    const glink = p.google_link ? `<a href="${p.google_link}" target="_blank" style="color:var(--green-mid);text-decoration:none">📍</a>` : '—';
+    return `<tr>
+      <td><strong>${p.project_id}</strong></td>
+      <td>${p.project_name||'—'}</td>
+      <td>${p.engineer||'—'}</td>
+      <td>${p.governorate||'—'}</td>
+      <td>${p.project_type||'—'}</td>
+      <td style="font-family:var(--mono);font-size:.8rem">${(p.deadline||'').slice(0,10)||'—'}</td>
+      <td><span style="font-size:.8rem;color:var(--gray-600)">${p.current_stage||'—'}</span></td>
+      <td>${bar}</td>
+      <td>${statusBadge(p.status)}</td>
+      <td>${glink}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('dash-table-wrap').innerHTML = `
+    <div class="table-wrap"><table>
+      <thead><tr><th>الكود</th><th>اسم المشروع</th><th>المهندس</th><th>المحافظة</th><th>النوع</th><th>الموعد النهائي</th><th>المرحلة</th><th>الإنجاز</th><th>الحالة</th><th>خريطة</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PROJECTS TABLE
+// ══════════════════════════════════════════════════════════════════════════════
+function renderProjectsTable() {
+  const all    = window._getCache ? window._getCache() : [];
+  const search = (document.getElementById('proj-search')?.value||'').toLowerCase();
+  const gov    = document.getElementById('proj-gov')?.value||'';
+  const eng    = document.getElementById('proj-eng')?.value||'';
+
+  const filtered = all.filter(p => {
+    const txt = `${p.project_name} ${p.engineer} ${p.governorate} ${p.project_id}`.toLowerCase();
+    return (!search||txt.includes(search)) && (!gov||p.governorate===gov) && (!eng||p.engineer===eng);
+  });
+
+  if (!filtered.length) {
+    document.getElementById('projects-table-wrap').innerHTML = '<p style="color:var(--gray-400);padding:20px;text-align:center;">لا توجد مشاريع مطابقة</p>';
+    return;
+  }
+
+  const rows = filtered.map(p => `<tr>
+    <td><strong style="font-family:var(--mono);font-size:.8rem">${p.project_id}</strong></td>
+    <td>${p.project_name||'—'}</td>
+    <td>${p.engineer||'—'}</td>
+    <td>${p.governorate||'—'}</td>
+    <td>${p.area||'—'}</td>
+    <td>${p.project_type||'—'}</td>
+    <td>${priorityBadge(p.priority)}</td>
+    <td style="font-family:var(--mono);font-size:.8rem">${(p.deadline||'').slice(0,10)||'—'}</td>
+    <td><span style="font-size:.8rem">${p.current_stage||'—'}</span></td>
+    <td><strong style="font-family:var(--mono)">${(p.percentage||0).toFixed(0)}%</strong></td>
+    <td>${statusBadge(p.status)}</td>
+    <td style="white-space:nowrap;">
+      <button class="btn btn-secondary btn-sm" onclick="editProjectFromTable('${p.project_id}')">✏️ تعديل</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteProject('${p._id}','${(p.project_name||'').replace(/'/g,"\\'")}')">🗑️</button>
+    </td>
+  </tr>`).join('');
+
+  document.getElementById('projects-table-wrap').innerHTML = `
+    <div class="table-wrap"><table>
+      <thead><tr><th>الكود</th><th>اسم المشروع</th><th>المهندس</th><th>المحافظة</th><th>المنطقة</th><th>النوع</th><th>الأولوية</th><th>الموعد</th><th>المرحلة</th><th>%</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+async function editProjectFromTable(pid) {
+  await refreshEditSelect();
+  document.getElementById('edit-select').value = pid;
+  await loadEditProject();
+  showPage('add');
+}
+
+async function deleteProject(id, name) {
+  if (!confirm(`هل أنت متأكد من حذف المشروع "${name}"؟\nهذا الإجراء لا يمكن التراجع عنه.`)) return;
+  try {
+    await window._deleteProjectFS(id);
+    toast('تم حذف المشروع بنجاح');
+  } catch(e) {
+    toast('خطأ في الحذف: ' + e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// IMPORT EXCEL
+// ══════════════════════════════════════════════════════════════════════════════
+function handleDrop(event) {
+  event.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag-over');
+  const file = event.dataTransfer.files[0];
+  if (file) processExcelFile(file);
+}
+function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (file) processExcelFile(file);
+}
+
+async function processExcelFile(file) {
+  const statusEl = document.getElementById('import-status');
+  statusEl.innerHTML = '<div class="alert alert-info">⏳ جاري قراءة الملف...</div>';
+
+  // Wait for SheetJS to load if needed
+  let attempts = 0;
+  while (typeof XLSX === 'undefined' && attempts++ < 20) await new Promise(r => setTimeout(r, 200));
+  if (typeof XLSX === 'undefined') { statusEl.innerHTML = '<div class="alert alert-danger">❌ فشل تحميل مكتبة قراءة Excel. تحقق من الاتصال بالإنترنت.</div>'; return; }
+
+  try {
+    const buf  = await file.arrayBuffer();
+    const wb   = XLSX.read(buf, { type:'array', cellDates:true });
+
+    if (!wb.SheetNames.includes('workload')) {
+      statusEl.innerHTML = '<div class="alert alert-danger">❌ لم يتم العثور على ورقة "workload" في الملف.</div>';
+      return;
+    }
+
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['workload'], { defval:'' });
+    statusEl.innerHTML = `<div class="alert alert-info">⏳ جاري رفع ${rows.length} سجل إلى Firebase...</div>`;
+
+    let imported = 0, skipped = 0, errors = [];
+
+    for (const row of rows) {
+      const pid = String(row['Project ID']||'').trim();
+      if (!pid) continue;
+
+      const existing = await window._getProjectByPID(pid);
+      if (existing) { skipped++; continue; }
+
+      const fmt = v => {
+        if (v === null || v === undefined || v === '') return '';
+        if (v instanceof Date) return v.toISOString().slice(0,10);
+        return String(v).trim();
+      };
+      const pct_raw = fmt(row['Percentage ']||row['Percentage']||'').toLowerCase();
+      const pct     = pct_raw.includes('complet') ? 100 : 0;
+
+      const proj = {
+        project_id: pid,
+        project_name: fmt(row['Project name ']||row['Project name']),
+        engineer: fmt(row['Engineer']),
+        governorate: fmt(row['Governorate ']||row['Governorate']),
+        area: fmt(row['Area']),
+        road: fmt(row['Road']),
+        block: fmt(row['Block']),
+        google_link: fmt(row['Google link']),
+        project_type: fmt(row['Type ']||row['Type']),
+        given_by: fmt(row['Given By ']||row['Given By']),
+        received_on: fmt(row['Received on']),
+        deadline: fmt(row['Deadline']),
+        priority: fmt(row['Level of Priority ']||row['Level of Priority']),
+        wayleave_number: fmt(row['Wayleave ']||row['Wayleave']),
+        notes: fmt(row['Note']),
+        presentation_link: fmt(row['presentation']),
+        approved_by_minister: (fmt(row['Approved by Minster ']||row['Approved by Minster']) !== ''),
+        percentage: pct,
+        status: pct >= 100 ? 'Completed' : 'Active',
+        funding_type: 'Independent Budget (ميزانية مستقلة)',
+        current_stage: pct >= 100 ? 'Execution' : 'Study',
+      };
+
+      try { await window._saveProjectFS(proj); imported++; }
+      catch(e) { errors.push(`${pid}: ${e.message}`); }
+    }
+
+    let html = `<div class="alert alert-success">✅ تم رفع <strong>${imported}</strong> مشروع إلى Firebase بنجاح!`;
+    if (skipped) html += ` (${skipped} مشروع موجود مسبقاً تم تخطيه)`;
+    html += '</div>';
+    if (errors.length) html += `<div class="alert alert-warn">⚠️ ${errors.length} أخطاء:<br><small>${errors.slice(0,8).join('<br>')}</small></div>`;
+    statusEl.innerHTML = html;
+    document.getElementById('file-input').value = '';
+  } catch(e) {
+    statusEl.innerHTML = `<div class="alert alert-danger">❌ خطأ: ${e.message}</div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════════════════════
+function init() {
+  updateAreas();
+  updateStages();
+  toggleFunding();
+}
+init();
+</script>
+</body>
+</html>
